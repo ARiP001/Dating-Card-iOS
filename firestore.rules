@@ -1,0 +1,61 @@
+rules_version = '2';
+
+// Security Rules untuk sesi preferensi DatingCard.
+// Paste isi file ini ke Firebase Console → Firestore Database → Rules → Publish.
+//
+// Alur status: waiting (host) → joined (App Clip dibuka) → completed (preferensi dikirim).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /sessions/{sessionId} {
+
+      function notExpired() {
+        return resource.data.expireAt > request.time;
+      }
+
+      function isTopicList(value) {
+        return value is list && value.size() <= 30;
+      }
+
+      // Bisa dibaca jika tahu ID-nya dan belum kedaluwarsa.
+      // Tidak bisa me-list semua sesi.
+      allow get: if notExpired();
+      allow list: if false;
+
+      // Sesi baru harus 'waiting', preferensi kosong, dan kedaluwarsa maksimal 2 hari lagi.
+      allow create: if request.resource.data.keys().hasOnly(
+                         ['status', 'selectedTopics', 'hatedTopics', 'createdAt', 'expireAt'])
+                    && request.resource.data.keys().hasAll(
+                         ['status', 'selectedTopics', 'hatedTopics', 'createdAt', 'expireAt'])
+                    && request.resource.data.status == 'waiting'
+                    && request.resource.data.selectedTopics.size() == 0
+                    && request.resource.data.hatedTopics.size() == 0
+                    && request.resource.data.expireAt is timestamp
+                    && request.resource.data.expireAt < request.time + duration.value(2, 'd');
+
+      allow update: if notExpired() && (
+        // waiting → joined: hanya status & updatedAt yang berubah.
+        (resource.data.status == 'waiting'
+          && request.resource.data.status == 'joined'
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'updatedAt']))
+        ||
+        // waiting/joined → completed: kirim preferensi (maksimal 30 topik per daftar).
+        (resource.data.status in ['waiting', 'joined']
+          && request.resource.data.status == 'completed'
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'selectedTopics', 'hatedTopics', 'updatedAt'])
+          && isTopicList(request.resource.data.selectedTopics)
+          && isTopicList(request.resource.data.hatedTopics))
+      );
+
+      // Tidak ada yang bisa menghapus dari app; sesi lama dihapus oleh TTL policy (expireAt).
+      allow delete: if false;
+    }
+
+    // Semua koleksi lain tertutup.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

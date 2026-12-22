@@ -8,6 +8,7 @@
 import Foundation
 
 enum SessionServiceError: LocalizedError {
+    case notConfigured
     case invalidResponse
     case serverError(
         statusCode: Int,
@@ -17,6 +18,9 @@ enum SessionServiceError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .notConfigured:
+            return "Firebase belum dikonfigurasi."
+
         case .invalidResponse:
             return "Respons server tidak valid."
 
@@ -29,6 +33,11 @@ enum SessionServiceError: LocalizedError {
     }
 }
 
+/// Sesi preferensi di Cloud Firestore, diakses lewat REST API dengan `URLSession`.
+///
+/// Alur status: `waiting` (host membuat sesi) → `joined` (App Clip dibuka)
+/// → `completed` (App Clip mengirim preferensi). Perubahan status yang tidak
+/// valid ditolak oleh Security Rules (`firestore.rules`) dengan HTTP 403.
 struct SessionService {
     private let session: URLSession
 
@@ -41,37 +50,29 @@ struct SessionService {
     func createSession(
         id: String
     ) async throws {
-        var request = URLRequest(
-            url: SupabaseConfiguration.sessionsEndpoint
+        let now = Date()
+
+        let request = try makeRequest(
+            method: "POST",
+            queryItems: [
+                URLQueryItem(name: "documentId", value: id)
+            ],
+            fields: [
+                "status": FirestoreValue.string("waiting"),
+                "selectedTopics": FirestoreValue.integers([]),
+                "hatedTopics": FirestoreValue.integers([]),
+                "createdAt": FirestoreValue.timestamp(now),
+                // Dipakai Security Rules (sesi kedaluwarsa tidak bisa dibaca)
+                // dan TTL policy (dokumen dihapus otomatis).
+                "expireAt": FirestoreValue.timestamp(
+                    now.addingTimeInterval(
+                        FirebaseConfiguration.sessionLifetime
+                    )
+                )
+            ]
         )
 
-        request.httpMethod = "POST"
-
-        applyCommonHeaders(to: &request)
-
-        request.setValue(
-            "return=minimal",
-            forHTTPHeaderField: "Prefer"
-        )
-
-        let body = CreateSessionRequest(
-            id: id,
-            selectedTopics: [],
-            hatedTopics: [],
-            status: "waiting"
-        )
-
-        request.httpBody = try JSONEncoder()
-            .encode(body)
-
-        let (data, response) =
-            try await session.data(for: request)
-
-        try validate(
-            response: response,
-            data: data,
-            validStatusCodes: 200...299
-        )
+        try await send(request)
     }
 
     // MARK: - Fetch Session
@@ -79,113 +80,54 @@ struct SessionService {
     func fetchSession(
         id: String
     ) async throws -> ConversationSession {
-        var components = URLComponents(
-            url: SupabaseConfiguration.sessionsEndpoint,
-            resolvingAgainstBaseURL: false
+        let request = try makeRequest(
+            method: "GET",
+            documentID: id
         )
 
-        components?.queryItems = [
-            URLQueryItem(
-                name: "id",
-                value: "eq.\(id)"
-            ),
-            URLQueryItem(
-                name: "select",
-                value: "*"
-            )
-        ]
+        let data = try await send(request)
 
-        guard let url = components?.url else {
+        guard
+            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let fields = json["fields"] as? [String: Any]
+        else {
             throw SessionServiceError.invalidResponse
         }
 
-        var request = URLRequest(url: url)
-
-        request.httpMethod = "GET"
-
-        applyCommonHeaders(to: &request)
-
-        let (data, response) =
-            try await session.data(for: request)
-
-        try validate(
-            response: response,
-            data: data,
-            validStatusCodes: 200...299
-        )
-
-        let decoder = JSONDecoder()
-
-        decoder.dateDecodingStrategy = .iso8601
-
-        let sessions = try decoder.decode(
-            [ConversationSession].self,
-            from: data
-        )
-
-        guard let session = sessions.first else {
-            throw SessionServiceError.sessionNotFound
+        guard let status = FirestoreValue.decodeString(fields["status"]) else {
+            throw SessionServiceError.invalidResponse
         }
 
-        return session
+        return ConversationSession(
+            id: id,
+            selectedTopics: FirestoreValue.decodeIntegers(fields["selectedTopics"]),
+            hatedTopics: FirestoreValue.decodeIntegers(fields["hatedTopics"]),
+            status: status,
+            createdAt: FirestoreValue.decodeTimestamp(fields["createdAt"]),
+            updatedAt: FirestoreValue.decodeTimestamp(fields["updatedAt"])
+        )
     }
 
     // MARK: - Mark App Clip Joined
 
+    /// Hanya berhasil jika status masih `waiting` (dijaga oleh Security Rules),
+    /// sehingga sesi `completed` tidak bisa kembali menjadi `joined`.
     func markSessionAsJoined(
         sessionID: String
     ) async throws {
-        var components = URLComponents(
-            url: SupabaseConfiguration.sessionsEndpoint,
-            resolvingAgainstBaseURL: false
-        )
-
-        components?.queryItems = [
-            URLQueryItem(
-                name: "id",
-                value: "eq.\(sessionID)"
+        let request = try makeRequest(
+            method: "PATCH",
+            documentID: sessionID,
+            queryItems: updateQueryItems(
+                fieldPaths: ["status", "updatedAt"]
             ),
-
-            // Hanya update jika masih waiting.
-            // Mencegah completed berubah kembali menjadi joined.
-            URLQueryItem(
-                name: "status",
-                value: "eq.waiting"
-            )
-        ]
-
-        guard let url = components?.url else {
-            throw SessionServiceError.invalidResponse
-        }
-
-        var request = URLRequest(url: url)
-
-        request.httpMethod = "PATCH"
-
-        applyCommonHeaders(to: &request)
-
-        request.setValue(
-            "return=minimal",
-            forHTTPHeaderField: "Prefer"
+            fields: [
+                "status": FirestoreValue.string("joined"),
+                "updatedAt": FirestoreValue.timestamp(Date())
+            ]
         )
 
-        let body = JoinedSessionRequest(
-            status: "joined",
-            updatedAt: ISO8601DateFormatter()
-                .string(from: Date())
-        )
-
-        request.httpBody = try JSONEncoder()
-            .encode(body)
-
-        let (data, response) =
-            try await session.data(for: request)
-
-        try validate(
-            response: response,
-            data: data,
-            validStatusCodes: 200...299
-        )
+        try await send(request)
     }
 
     // MARK: - Submit Preferences
@@ -195,110 +137,85 @@ struct SessionService {
         selectedTopics: [Int],
         hatedTopics: [Int]
     ) async throws {
-        var components = URLComponents(
-            url: SupabaseConfiguration.sessionsEndpoint,
-            resolvingAgainstBaseURL: false
+        let request = try makeRequest(
+            method: "PATCH",
+            documentID: sessionID,
+            queryItems: updateQueryItems(
+                fieldPaths: ["status", "selectedTopics", "hatedTopics", "updatedAt"]
+            ),
+            fields: [
+                "status": FirestoreValue.string("completed"),
+                "selectedTopics": FirestoreValue.integers(selectedTopics),
+                "hatedTopics": FirestoreValue.integers(hatedTopics),
+                "updatedAt": FirestoreValue.timestamp(Date())
+            ]
         )
 
-        components?.queryItems = [
-            URLQueryItem(
-                name: "id",
-                value: "eq.\(sessionID)"
-            )
-        ]
-
-        guard let url = components?.url else {
-            throw SessionServiceError.invalidResponse
-        }
-
-        var request = URLRequest(url: url)
-
-        request.httpMethod = "PATCH"
-
-        applyCommonHeaders(to: &request)
-
-        request.setValue(
-            "return=minimal",
-            forHTTPHeaderField: "Prefer"
-        )
-
-        let body = UpdatePreferencesRequest(
-            selectedTopics: selectedTopics,
-            hatedTopics: hatedTopics,
-            status: "completed",
-            updatedAt: ISO8601DateFormatter()
-                .string(from: Date())
-        )
-
-        request.httpBody = try JSONEncoder()
-            .encode(body)
-
-        let (data, response) =
-            try await session.data(for: request)
-
-        try validate(
-            response: response,
-            data: data,
-            validStatusCodes: 200...299
-        )
+        try await send(request)
     }
 
     // MARK: - Delete Session
 
+    /// Catatan: Security Rules menolak delete dari client (HTTP 403).
+    /// Sesi lama dihapus oleh TTL policy pada field `expireAt`.
     func deleteSession(
         id: String
     ) async throws {
-        var components = URLComponents(
-            url: SupabaseConfiguration.sessionsEndpoint,
-            resolvingAgainstBaseURL: false
+        let request = try makeRequest(
+            method: "DELETE",
+            documentID: id
         )
 
-        components?.queryItems = [
-            URLQueryItem(
-                name: "id",
-                value: "eq.\(id)"
-            )
-        ]
+        try await send(request)
+    }
 
-        guard let url = components?.url else {
+    // MARK: - Request Building
+
+    /// Update hanya field di `fieldPaths`, dan gagal (bukan membuat dokumen baru)
+    /// jika sesi tidak ada.
+    private func updateQueryItems(
+        fieldPaths: [String]
+    ) -> [URLQueryItem] {
+        fieldPaths.map {
+            URLQueryItem(name: "updateMask.fieldPaths", value: $0)
+        } + [
+            URLQueryItem(name: "currentDocument.exists", value: "true")
+        ]
+    }
+
+    private func makeRequest(
+        method: String,
+        documentID: String? = nil,
+        queryItems: [URLQueryItem] = [],
+        fields: [String: Any]? = nil
+    ) throws -> URLRequest {
+        guard FirebaseConfiguration.isConfigured else {
+            throw SessionServiceError.notConfigured
+        }
+
+        var url = FirebaseConfiguration.sessionsEndpoint
+
+        if let documentID {
+            url.append(path: documentID)
+        }
+
+        guard var components = URLComponents(
+            url: url,
+            resolvingAgainstBaseURL: false
+        ) else {
             throw SessionServiceError.invalidResponse
         }
 
-        var request = URLRequest(url: url)
+        components.queryItems = queryItems + [
+            URLQueryItem(name: "key", value: FirebaseConfiguration.apiKey)
+        ]
 
-        request.httpMethod = "DELETE"
+        guard let requestURL = components.url else {
+            throw SessionServiceError.invalidResponse
+        }
 
-        applyCommonHeaders(to: &request)
-
-        request.setValue(
-            "return=minimal",
-            forHTTPHeaderField: "Prefer"
-        )
-
-        let (data, response) =
-            try await session.data(for: request)
-
-        try validate(
-            response: response,
-            data: data,
-            validStatusCodes: 200...299
-        )
-    }
-
-    // MARK: - Headers
-
-    private func applyCommonHeaders(
-        to request: inout URLRequest
-    ) {
-        request.setValue(
-            SupabaseConfiguration.publishableKey,
-            forHTTPHeaderField: "apikey"
-        )
-
-        request.setValue(
-            "Bearer \(SupabaseConfiguration.publishableKey)",
-            forHTTPHeaderField: "Authorization"
-        )
+        var request = URLRequest(url: requestURL)
+        request.httpMethod = method
 
         request.setValue(
             "application/json",
@@ -309,15 +226,33 @@ struct SessionService {
             "application/json",
             forHTTPHeaderField: "Accept"
         )
+
+        // Diperlukan jika API key dibatasi ke aplikasi iOS di Google Cloud Console.
+        if let bundleID = Bundle.main.bundleIdentifier {
+            request.setValue(
+                bundleID,
+                forHTTPHeaderField: "X-Ios-Bundle-Identifier"
+            )
+        }
+
+        if let fields {
+            request.httpBody = try JSONSerialization.data(
+                withJSONObject: ["fields": fields]
+            )
+        }
+
+        return request
     }
 
-    // MARK: - Validation
+    // MARK: - Sending
 
-    private func validate(
-        response: URLResponse,
-        data: Data,
-        validStatusCodes: ClosedRange<Int>
-    ) throws {
+    @discardableResult
+    private func send(
+        _ request: URLRequest
+    ) async throws -> Data {
+        let (data, response) =
+            try await session.data(for: request)
+
         guard let httpResponse =
                 response as? HTTPURLResponse
         else {
@@ -326,67 +261,98 @@ struct SessionService {
 
         print(
             "HTTP:",
+            request.httpMethod ?? "-",
             httpResponse.statusCode,
-            httpResponse.url?.absoluteString ?? "-"
+            request.url?.path() ?? "-"
         )
 
-        guard validStatusCodes.contains(
-            httpResponse.statusCode
-        ) else {
-            let message = String(
-                data: data,
-                encoding: .utf8
-            ) ?? "Unknown error"
+        guard (200...299).contains(httpResponse.statusCode) else {
+            if httpResponse.statusCode == 404 {
+                throw SessionServiceError.sessionNotFound
+            }
 
-            print(
-                "Supabase Error:",
-                message
-            )
+            let message = Self.errorMessage(from: data)
+
+            print("Firestore Error:", message)
 
             throw SessionServiceError.serverError(
                 statusCode: httpResponse.statusCode,
                 message: message
             )
         }
+
+        return data
+    }
+
+    /// Mengambil `error.message` dari respons error Firestore.
+    private static func errorMessage(from data: Data) -> String {
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let error = json["error"] as? [String: Any],
+           let message = error["message"] as? String {
+            return message
+        }
+
+        return String(data: data, encoding: .utf8) ?? "Unknown error"
     }
 }
 
-// MARK: - Request Models
+// MARK: - Firestore Value Encoding
 
-private struct CreateSessionRequest: Encodable {
-    let id: String
-    let selectedTopics: [Int]
-    let hatedTopics: [Int]
-    let status: String
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case selectedTopics = "selected_topics"
-        case hatedTopics = "hated_topics"
-        case status
+/// Format nilai Firestore REST, misalnya `{"stringValue": "waiting"}` atau
+/// `{"arrayValue": {"values": [{"integerValue": "3"}]}}`.
+private enum FirestoreValue {
+    static func string(_ value: String) -> [String: Any] {
+        ["stringValue": value]
     }
-}
 
-private struct JoinedSessionRequest: Encodable {
-    let status: String
-    let updatedAt: String
+    static func integers(_ values: [Int]) -> [String: Any] {
+        guard !values.isEmpty else {
+            return ["arrayValue": [String: Any]()]
+        }
 
-    enum CodingKeys: String, CodingKey {
-        case status
-        case updatedAt = "updated_at"
+        // Firestore mengirim dan menerima int64 sebagai string.
+        return [
+            "arrayValue": [
+                "values": values.map { ["integerValue": String($0)] }
+            ]
+        ]
     }
-}
 
-private struct UpdatePreferencesRequest: Encodable {
-    let selectedTopics: [Int]
-    let hatedTopics: [Int]
-    let status: String
-    let updatedAt: String
+    static func timestamp(_ date: Date) -> [String: Any] {
+        ["timestampValue": date.ISO8601Format()]
+    }
 
-    enum CodingKeys: String, CodingKey {
-        case selectedTopics = "selected_topics"
-        case hatedTopics = "hated_topics"
-        case status
-        case updatedAt = "updated_at"
+    static func decodeString(_ value: Any?) -> String? {
+        (value as? [String: Any])?["stringValue"] as? String
+    }
+
+    static func decodeIntegers(_ value: Any?) -> [Int] {
+        guard
+            let array = (value as? [String: Any])?["arrayValue"] as? [String: Any],
+            let values = array["values"] as? [[String: Any]]
+        else {
+            // Array kosong dikirim tanpa key "values".
+            return []
+        }
+
+        return values.compactMap { item in
+            if let text = item["integerValue"] as? String {
+                return Int(text)
+            }
+
+            return item["integerValue"] as? Int
+        }
+    }
+
+    static func decodeTimestamp(_ value: Any?) -> Date? {
+        guard let text = (value as? [String: Any])?["timestampValue"] as? String else {
+            return nil
+        }
+
+        // Firestore bisa mengembalikan pecahan detik hingga 9 digit
+        // (mis. ".123456789Z"); buang pecahannya sebelum parsing.
+        let withoutFraction = text.replacing(/\.\d+/, with: "")
+
+        return try? Date(withoutFraction, strategy: .iso8601)
     }
 }

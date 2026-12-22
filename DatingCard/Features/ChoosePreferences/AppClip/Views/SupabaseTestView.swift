@@ -346,9 +346,7 @@ struct SupabaseTestView: View {
     }
 
     private var isConfigurationValid: Bool {
-        !SupabaseConfiguration.publishableKey.isEmpty &&
-        !SupabaseConfiguration.publishableKey.contains("YOUR_") &&
-        SupabaseConfiguration.projectURL.host != nil
+        FirebaseConfiguration.isConfigured
     }
 
     private var keyStatusText: String {
