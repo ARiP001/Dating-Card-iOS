@@ -63,7 +63,7 @@ enum CardData {
                 "Hobi apa yang paling lama bertahan dalam hidupmu, dan kenapa menurutmu hobi itu tetap bertahan sampai sekarang?",
                 "Topik apa yang bisa kamu bicarakan berjam-jam tanpa merasa bosan, dan apa yang membuat topik itu menarik bagimu?",
                 "Lagu apa yang paling sering kamu putar belakangan ini, dan apa yang membuat lagu itu terus kembali kamu dengarkan?",
-                "Aktivitas apa yang paling sering membuatmu lupa waktu, dan apa yang biasanya terjadi saat kamu melakukannya?",
+                "Aktivitas apa yang paling sering membuatmu lupa waktu, dan apa yang biasanya terjadi saat kamu dmelakukannya?",
                 
                 "Jika harus memilih, kamu lebih menikmati menonton cerita atau membaca cerita? Kenapa?",
                 "Jika hanya bisa memilih satu untuk akhir pekan ini, kamu lebih memilih main game atau nonton? Kenapa?",

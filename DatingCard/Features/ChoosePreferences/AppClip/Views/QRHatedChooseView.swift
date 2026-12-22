@@ -63,27 +63,34 @@ struct QRHatedChooseView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .overlay(alignment: .bottom) {
-            VStack {
-                AppButton(
-                    title: "Mulai",
-                    action: onSubmit
-                )
-                .padding(.horizontal, Spacing.md)
-            }
-            .padding(Spacing.md)
-            .frame(maxWidth: .infinity)
-            .glassEffect(
-                .regular,
-                in: RoundedRectangle(
-                    cornerRadius: Radius.xl
-                )
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            AppButton(
+                title: "Mulai",
+                accentColor: .accentDustyMauve,
+                action: onSubmit
             )
-            .padding(.horizontal, Spacing.md)
+            .padding(.horizontal, Spacing.xl)
+            .padding(.top, Spacing.md)
+            .padding(.bottom, Spacing.sm)
+            .frame(maxWidth: .infinity)
+            .background(bottomFade)
         }
         .onAppear {
             hatedTopicIDs.subtract(selectedTopicIDs)
         }
+    }
+
+    private var bottomFade: some View {
+        LinearGradient(
+            colors: [
+                Color.bgPrimary.opacity(0),
+                Color.bgPrimary.opacity(0.9),
+                Color.bgPrimary
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea(edges: .bottom)
     }
 
     private var header: some View {

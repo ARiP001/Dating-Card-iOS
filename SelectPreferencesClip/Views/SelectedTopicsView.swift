@@ -55,27 +55,38 @@ struct SelectedTopicsView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .overlay(alignment: .bottom) {
-            VStack {
-                AppButton(
-                    title: "Lanjut",
-                    isEnabled: !selectedTopicIDs.isEmpty,
-                    accentColor: .brandPrimaryRosePink,
-                    action: onContinue
-                )
-                .padding(.horizontal, Spacing.md)
-            }
-            .padding(Spacing.md)
-            .frame(maxWidth: .infinity)
-            .glassEffect(
-                .regular,
-                in: RoundedRectangle(
-                    cornerRadius: Radius.xl
-                )
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            AppButton(
+                title: "Lanjut",
+                variant: selectedTopicIDs.isEmpty
+                    ? .secondary
+                    : .primary,
+                isEnabled: !selectedTopicIDs.isEmpty,
+                accentColor: .brandPrimaryRosePink,
+                showsBorder: false,
+                disabledOpacity: 1,
+                action: onContinue
             )
-            .padding(.horizontal, Spacing.md)
+            .padding(.horizontal, Spacing.xl)
+            .padding(.top, Spacing.md)
+            .padding(.bottom, Spacing.sm)
+            .frame(maxWidth: .infinity)
+            .background(bottomFade)
         }
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var bottomFade: some View {
+        LinearGradient(
+            colors: [
+                Color.bgPrimary.opacity(0),
+                Color.bgPrimary.opacity(0.9),
+                Color.bgPrimary
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea(edges: .bottom)
     }
 
     private var header: some View {

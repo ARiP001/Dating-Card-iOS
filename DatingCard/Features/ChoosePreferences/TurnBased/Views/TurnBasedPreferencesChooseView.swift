@@ -72,8 +72,21 @@ struct TurnBasedPreferencesChooseView: View {
             .padding(.top, Spacing.md)
             .padding(.bottom, Spacing.sm)
             .frame(maxWidth: .infinity)
-            .background(.ultraThinMaterial)
+            .background(bottomFade)
         }
+    }
+
+    private var bottomFade: some View {
+        LinearGradient(
+            colors: [
+                Color.bgPrimary.opacity(0),
+                Color.bgPrimary.opacity(0.9),
+                Color.bgPrimary
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea(edges: .bottom)
     }
 
     private var header: some View {

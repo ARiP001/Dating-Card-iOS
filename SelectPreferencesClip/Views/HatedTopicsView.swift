@@ -67,27 +67,23 @@ struct HatedTopicsView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .overlay(alignment: .bottom) {
-            VStack {
-                AppButton(
-                    title: isSubmitting
-                        ? "Mengirim..."
-                        : "Mulai",
-                    isEnabled: !isSubmitting,
-                    accentColor: .brandPrimaryRosePink,
-                    action: onSubmit
-                )
-                .padding(.horizontal, Spacing.md)
-            }
-            .padding(Spacing.md)
-            .frame(maxWidth: .infinity)
-            .glassEffect(
-                .regular,
-                in: RoundedRectangle(
-                    cornerRadius: Radius.xl
-                )
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            AppButton(
+                title: isSubmitting
+                    ? "Mengirim..."
+                    : "Mulai",
+                variant: isSubmitting ? .secondary : .primary,
+                isEnabled: !isSubmitting,
+                accentColor: .brandPrimaryRosePink,
+                showsBorder: false,
+                disabledOpacity: 1,
+                action: onSubmit
             )
-            .padding(.horizontal, Spacing.md)
+            .padding(.horizontal, Spacing.xl)
+            .padding(.top, Spacing.md)
+            .padding(.bottom, Spacing.sm)
+            .frame(maxWidth: .infinity)
+            .background(bottomFade)
         }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear(
@@ -96,6 +92,19 @@ struct HatedTopicsView: View {
         .onChange(of: selectedTopicIDs) {
             removeSelectedTopicsFromHatedTopics()
         }
+    }
+
+    private var bottomFade: some View {
+        LinearGradient(
+            colors: [
+                Color.bgPrimary.opacity(0),
+                Color.bgPrimary.opacity(0.9),
+                Color.bgPrimary
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea(edges: .bottom)
     }
 
     private var backButton: some View {

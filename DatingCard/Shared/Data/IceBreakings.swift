@@ -69,7 +69,7 @@ struct IceBreakings {
     }
 
     private static func allTemplates() -> [IceBreakingTemplate] {
-        plainPrompts() + spotItPrompts() + rankingPrompts()
+        spotItPrompts() + rankingPrompts()
     }
 
     // MARK: - Plain
