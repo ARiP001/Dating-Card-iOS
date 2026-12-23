@@ -14,10 +14,10 @@ import Foundation
 /// repo), bukan oleh API key. API key Firebase memang ditujukan untuk client.
 enum FirebaseConfiguration {
     /// Project ID dari Firebase Console → Project settings → General.
-    static let projectID = "YOUR_FIREBASE_PROJECT_ID"
+    static let projectID = "ourkisah-57de0"
 
     /// `API_KEY` dari GoogleService-Info.plist (atau Web API Key di Project settings).
-    static let apiKey = "YOUR_FIREBASE_API_KEY"
+    static let apiKey = "AIzaSyBrsBrVUv3MVh2vrNxE2Mvk810HLw0F9R4"
 
     /// Koleksi Firestore tempat dokumen sesi disimpan.
     static let sessionsCollection = "sessions"
