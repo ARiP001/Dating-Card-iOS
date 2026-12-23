@@ -51,7 +51,7 @@ struct QRHatedChooseView: View {
                                     title: group.name,
                                     topics: topics,
                                     selectedTopicIDs: $hatedTopicIDs,
-                                    accentColor: .accentDustyMauve
+                                    accentColor: .danger
                                 )
                             }
                         }

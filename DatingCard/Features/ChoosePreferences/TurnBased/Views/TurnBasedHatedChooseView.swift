@@ -56,7 +56,7 @@ struct TurnBasedHatedChooseView: View {
                                     title: group.name,
                                     topics: topics,
                                     selectedTopicIDs: $hatedTopicIDs,
-                                    accentColor: accentColor
+                                    accentColor: .danger
                                 )
                             }
                         }

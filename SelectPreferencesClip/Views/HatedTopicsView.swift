@@ -55,7 +55,7 @@ struct HatedTopicsView: View {
                                     title: group.name,
                                     topics: topics,
                                     selectedTopicIDs: $hatedTopicIDs,
-                                    accentColor: .brandPrimaryRosePink
+                                    accentColor: .danger
                                 )
                             }
                         }

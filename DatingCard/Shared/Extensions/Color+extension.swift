@@ -78,7 +78,11 @@ extension Color {
     // MARK: Button
     static let buttonPrimaryBlue = Color(hex: "#0088FF")
     static let buttonPrimaryRed = Color(hex: "#FF393C")
-    
+
+    // MARK: Semantic
+    /// Warna "bahaya", dipakai untuk memilih topik yang tidak ingin dibahas.
+    static let danger = buttonPrimaryRed
+
     // MARK: Accent
     static let accentDarkTaupe = Color(hex: "#D5785F")
     static let accentDustyMauve = Color(hex: "#A85FD4")
