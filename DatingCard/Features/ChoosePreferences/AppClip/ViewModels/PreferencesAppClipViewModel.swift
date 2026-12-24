@@ -91,9 +91,12 @@ final class FullAppViewModel: ObservableObject {
 
         let id = Self.makeSessionID()
 
+        // Default App Clip link dari Apple (tidak perlu domain sendiri).
+        // Hanya berfungsi setelah app & App Clip live di App Store; sebelum itu
+        // uji dengan Settings → Developer → Local Experiences.
         guard let url = URL(
             string:
-                "https://easyconvo.com/join?session=\(id)"
+                "https://appclip.apple.com/id?p=appldev.DatingCard.Clip&session=\(id)"
         ) else {
             state = .failed(
                 "Gagal membuat invocation URL."
@@ -232,15 +235,7 @@ final class FullAppViewModel: ObservableObject {
     // MARK: - Session ID
 
     private static func makeSessionID() -> String {
-        String(
-            UUID()
-                .uuidString
-                .replacingOccurrences(
-                    of: "-",
-                    with: ""
-                )
-                .prefix(8)
-        )
-        .uppercased()
+        // UUID penuh (122 bit acak) supaya ID sesi tidak bisa ditebak.
+        UUID().uuidString.lowercased()
     }
 }

@@ -50,7 +50,7 @@ final class AppClipInvocationRouter: ObservableObject {
     func loadFallbackURLForPreview() {
         guard invocation == nil,
               let url = URL(
-                string: "https://easyconvo.com/join?session=PREVIEW123"
+                string: "https://appclip.apple.com/id?p=appldev.DatingCard.Clip&session=PREVIEW123"
               )
         else {
             return

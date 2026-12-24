@@ -47,11 +47,11 @@ final class SupabaseTestViewModel: ObservableObject {
     private let service = SessionService()
 
     var projectHost: String {
-        SupabaseConfiguration.projectURL.host ?? "-"
+        FirebaseConfiguration.projectID
     }
 
     var endpointText: String {
-        SupabaseConfiguration.sessionsEndpoint.absoluteString
+        FirebaseConfiguration.sessionsEndpoint.absoluteString
     }
 
     // MARK: - Complete Test

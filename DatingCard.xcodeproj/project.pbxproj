@@ -53,7 +53,7 @@
 				Features/ChoosePreferences/AppClip/Core/ConversationSession.swift,
 				Features/ChoosePreferences/AppClip/Core/ConversationTopic.swift,
 				Features/ChoosePreferences/AppClip/Core/SessionService.swift,
-				Features/ChoosePreferences/AppClip/Core/SupabaseConfiguration.swift,
+				Features/ChoosePreferences/AppClip/Core/FirebaseConfiguration.swift,
 				Shared/Components/AppButton.swift,
 				Shared/Components/AppLoadingView.swift,
 				Shared/Components/BigTopic.swift,
